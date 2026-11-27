@@ -1,0 +1,79 @@
+# Nama: Adela
+# NIM: 252410102018
+# Project: Project Aegis - Secure Infrastructure
+
+services:
+
+  # WEB SERVER - PUBLIC ZONE
+  web:
+    build: ./web
+    container_name: aegis-web
+    ports:
+      - "8081:8080"
+    networks:
+      - public_net
+      - web_db_net
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # DATABASE - PRIVATE ZONE
+  database:
+    image: mariadb:11.4
+    container_name: aegis-database
+    environment:
+      MARIADB_ROOT_PASSWORD: "AegisRoot2026!"
+      MARIADB_DATABASE: aegis_db
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    networks:
+      - web_db_net
+      - worker_db_net
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # WORKER - PRIVATE ZONE
+  worker:
+    build: ./worker
+    container_name: aegis-worker
+    networks:
+      - worker_db_net
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+# NETWORK SEGMENTATION
+networks:
+
+  # Jaringan publik hanya untuk Web Server
+  public_net:
+    driver: bridge
+
+  # Jaringan privat Web dan Database
+  web_db_net:
+    driver: bridge
+    internal: true
+
+  # Jaringan privat Worker dan Database
+  worker_db_net:
+    driver: bridge
+    internal: true
+
+# DATABASE STORAGE
+volumes:
+  db_data:
